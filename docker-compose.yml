@@ -1,0 +1,122 @@
+version: '3.8'
+
+services:
+  options-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: options-bot
+    restart: unless-stopped
+    environment:
+      - APP_ENVIRONMENT=production
+      - LOG_LEVEL=info
+      - PAPER_TRADING=true
+    env_file:
+      - .env
+    volumes:
+      # Mount data directory for persistence
+      - ./data:/home/options-bot/data
+      - ./logs:/home/options-bot/logs
+      # Mount configuration if needed
+      - ./configs:/home/options-bot/configs:ro
+    ports:
+      # Uncomment if you need to expose ports for health checks or API
+      # - "8080:8080"  # Main application port
+      # - "8081:8081"  # Health check port
+    networks:
+      - options-bot-network
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Redis for caching (optional but recommended)
+  redis:
+    image: redis:7-alpine
+    container_name: options-bot-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - options-bot-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # PostgreSQL database (optional - for future use)
+  # postgres:
+  #   image: postgres:15-alpine
+  #   container_name: options-bot-postgres
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_DB: options_bot
+  #     POSTGRES_USER: options_bot
+  #     POSTGRES_PASSWORD: ${DB_PASSWORD}
+  #   volumes:
+  #     - postgres-data:/var/lib/postgresql/data
+  #     - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+  #   networks:
+  #     - options-bot-network
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U options_bot"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 3
+
+  # Prometheus for metrics (optional)
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: options-bot-prometheus
+  #   restart: unless-stopped
+  #   command:
+  #     - '--config.file=/etc/prometheus/prometheus.yml'
+  #     - '--storage.tsdb.path=/prometheus'
+  #     - '--web.console.libraries=/etc/prometheus/console_libraries'
+  #     - '--web.console.templates=/etc/prometheus/consoles'
+  #     - '--storage.tsdb.retention.time=200h'
+  #     - '--web.enable-lifecycle'
+  #   volumes:
+  #     - ./configs/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #     - prometheus-data:/prometheus
+  #   ports:
+  #     - "9090:9090"
+  #   networks:
+  #     - options-bot-network
+
+  # Grafana for visualization (optional)
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   container_name: options-bot-grafana
+  #   restart: unless-stopped
+  #   environment:
+  #     - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
+  #   volumes:
+  #     - grafana-data:/var/lib/grafana
+  #     - ./configs/grafana:/etc/grafana/provisioning:ro
+  #   ports:
+  #     - "3000:3000"
+  #   networks:
+  #     - options-bot-network
+  #   depends_on:
+  #     - prometheus
+
+volumes:
+  redis-data:
+    driver: local
+  # postgres-data:
+  #   driver: local
+  # prometheus-data:
+  #   driver: local
+  # grafana-data:
+  #   driver: local
+
+networks:
+  options-bot-network:
+    driver: bridge
