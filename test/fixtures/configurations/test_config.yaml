@@ -1,0 +1,345 @@
+description: "Comprehensive test configuration for Options Trading Bot"
+version: "1.2.0"
+last_updated: "2025-10-08T15:30:00Z"
+
+# Global Testing Configuration
+testing:
+  parallel_execution: true
+  timeout_default: "30s"
+  timeout_integration: "2m"
+  timeout_e2e: "5m"
+  coverage_threshold: 80.0
+  financial_precision: 0.0001
+  enable_performance_logging: true
+  test_data_dir: "test/fixtures"
+  mock_mode: true
+  deterministic_testing: true
+
+# Market Data Configuration
+market_data:
+  providers:
+    primary: "mock"
+    fallback: "mock_secondary"
+    test_mode: true
+  rate_limits:
+    requests_per_minute: 1000
+    burst_limit: 100
+    respect_limits: true
+  retry_policy:
+    max_retries: 3
+    backoff_multiplier: 2.0
+    initial_delay: "100ms"
+  data_sources:
+    stock_prices: "test/fixtures/market_data/stock_prices.json"
+    options_chains: "test/fixtures/market_data/options_chains.json"
+    significant_movements: "test/fixtures/market_data/significant_movements.json"
+    intraday_data: "test/fixtures/market_data/intraday_data.json"
+    market_calendar: "test/fixtures/market_data/market_calendar.json"
+
+# Trading Strategy Configuration
+trading:
+  strategy: "FOTM_Mispricing"
+  parameters:
+    stock_movement_threshold: 0.02          # 2% minimum movement
+    fotm_threshold: 0.20                    # 20% OTM requirement
+    confidence_threshold: 0.70              # 70% minimum confidence
+    max_positions: 10                       # Maximum open positions
+    position_size_percent: 0.02             # 2% of portfolio per trade
+
+  mispricing_detection:
+    enabled: true
+    algorithms:
+      - "bid_relationship_anomaly"
+      - "volume_price_divergence"
+      - "iv_skew_anomaly"
+    sensitivity: 0.75
+    min_anomaly_score: 0.65
+
+  entry_criteria:
+    min_volume: 100                         # Minimum daily volume
+    min_open_interest: 500                  # Minimum open interest
+    max_bid_ask_spread: 0.15               # Maximum spread percentage
+    market_hours_only: true                 # Trade only during market hours
+
+  exit_criteria:
+    profit_target_multiplier: 2.0          # 100% profit target
+    stop_loss_percentage: 0.60             # 60% loss threshold (40% of entry)
+    time_decay_exit: true                   # Exit before significant decay
+    max_holding_period: "8h"                # Maximum position duration
+
+# Risk Management Configuration
+risk_management:
+  portfolio_limits:
+    max_portfolio_risk: 0.10               # 10% maximum portfolio risk
+    max_position_risk: 0.02                # 2% maximum per position
+    max_sector_exposure: 0.25              # 25% maximum sector exposure
+    max_correlation: 0.70                  # Maximum position correlation
+
+  position_sizing:
+    method: "fixed_percentage"
+    base_size: 0.02                        # 2% base position size
+    volatility_adjustment: true            # Adjust for volatility
+    liquidity_adjustment: true             # Adjust for liquidity
+
+  circuit_breakers:
+    daily_loss_limit: 0.05                 # 5% daily loss limit
+    consecutive_loss_limit: 3              # Max consecutive losses
+    drawdown_limit: 0.15                   # 15% maximum drawdown
+    emergency_stop: true                   # Enable emergency stops
+
+# Portfolio Configuration
+portfolio:
+  initial_balance: 100000.0                # $100K starting capital
+  currency: "USD"
+  commission_per_trade: 1.0                # $1 commission per trade
+  margin_requirements:
+    enabled: false                         # Paper trading mode
+    initial_margin: 0.0
+    maintenance_margin: 0.0
+
+  accounting:
+    method: "mark_to_market"
+    update_frequency: "real_time"
+    precision: 4                           # 4 decimal places
+    track_unrealized_pnl: true
+
+# Logging and Monitoring
+logging:
+  level: "info"
+  format: "json"
+  enable_performance_logging: true
+  enable_trade_logging: true
+  enable_error_tracking: true
+
+  output_destinations:
+    - type: "file"
+      path: "logs/trading_bot.log"
+      rotation: "daily"
+    - type: "console"
+      level: "info"
+
+  metrics:
+    enable_prometheus: false               # Disabled for testing
+    enable_statsd: false                   # Disabled for testing
+    custom_metrics: true
+    performance_tracking: true
+
+# Time Management
+time_management:
+  timezone: "America/New_York"
+  market_hours:
+    start: "09:30:00"
+    end: "16:00:00"
+    pre_market_start: "04:00:00"
+    after_hours_end: "20:00:00"
+
+  trading_schedule:
+    weekdays_only: true
+    respect_holidays: true
+    early_close_handling: true
+
+  test_time_control:
+    mock_time_provider: true
+    deterministic_time: true
+    time_acceleration: 1.0                 # Normal speed for testing
+
+# Database and Storage (Test Mode)
+storage:
+  type: "json_file"                        # File-based for testing
+  file_path: "test_data/trades.json"
+  backup_enabled: true
+  backup_frequency: "1h"
+  retention_period: "30d"
+
+  schema_validation: true
+  data_integrity_checks: true
+  concurrent_access_protection: true
+
+# API Configuration (Mock Mode)
+api:
+  mode: "mock"
+  mock_latency: "50ms"
+  mock_success_rate: 0.995                # 99.5% success rate
+
+  endpoints:
+    health_check: "/health"
+    portfolio: "/api/v1/portfolio"
+    trades: "/api/v1/trades"
+    positions: "/api/v1/positions"
+
+  rate_limiting:
+    enabled: true
+    requests_per_second: 100
+    burst_size: 200
+
+# Test Scenarios Configuration
+test_scenarios:
+  market_conditions:
+    - name: "bull_market"
+      description: "Strong uptrend conditions"
+      volatility: "normal"
+      volume: "high"
+      sentiment: "bullish"
+
+    - name: "bear_market"
+      description: "Downtrend conditions"
+      volatility: "elevated"
+      volume: "normal"
+      sentiment: "bearish"
+
+    - name: "volatile_market"
+      description: "High volatility conditions"
+      volatility: "high"
+      volume: "very_high"
+      sentiment: "uncertain"
+
+    - name: "low_volatility"
+      description: "Calm market conditions"
+      volatility: "low"
+      volume: "normal"
+      sentiment: "neutral"
+
+  trading_scenarios:
+    - name: "fotm_mispricing_detection"
+      description: "Test FOTM option mispricing identification"
+      data_source: "test/fixtures/trades/fotm_scenarios.json"
+      expected_signals: 5
+
+    - name: "successful_trade_execution"
+      description: "Test complete trade lifecycle"
+      data_source: "test/fixtures/trades/successful_trades.json"
+      expected_profit: 0.95
+
+    - name: "risk_management_scenarios"
+      description: "Test risk limit enforcement"
+      data_source: "test/fixtures/trades/risk_scenarios.json"
+      expected_rejections: 3
+
+# Performance Testing Configuration
+performance:
+  benchmarks:
+    signal_generation_latency: "< 1000ms"
+    trade_execution_latency: "< 500ms"
+    market_data_processing: "< 100ms"
+    memory_usage_limit: "512MB"
+
+  load_testing:
+    concurrent_users: 10
+    requests_per_second: 100
+    test_duration: "5m"
+    ramp_up_time: "30s"
+
+  stress_testing:
+    max_positions: 50
+    max_market_data_rate: "1000/sec"
+    memory_pressure: true
+    cpu_pressure: true
+
+# Security Configuration (Test Mode)
+security:
+  authentication:
+    enabled: false                         # Disabled for testing
+    method: "none"
+
+  encryption:
+    enabled: false                         # Disabled for testing
+    algorithm: "none"
+
+  audit_logging:
+    enabled: true
+    log_all_actions: true
+    include_sensitive_data: false
+
+# Integration Test Configuration
+integration:
+  external_services:
+    market_data_provider:
+      enabled: false                       # Use mocks
+      timeout: "10s"
+      retry_attempts: 3
+
+    notification_service:
+      enabled: false                       # Use mocks
+      channels: ["email", "slack"]
+
+  database:
+    enabled: false                         # Use file storage
+    connection_pool_size: 10
+
+  message_queue:
+    enabled: false                         # Use in-memory
+    max_queue_size: 1000
+
+# Environment-Specific Overrides
+environments:
+  development:
+    logging:
+      level: "debug"
+    trading:
+      parameters:
+        confidence_threshold: 0.60         # Lower threshold for dev
+    risk_management:
+      portfolio_limits:
+        max_portfolio_risk: 0.20           # Higher risk for testing
+
+  testing:
+    portfolio:
+      initial_balance: 10000.0             # Smaller balance for tests
+    time_management:
+      test_time_control:
+        time_acceleration: 10.0            # 10x speed for faster tests
+
+  staging:
+    api:
+      mock_success_rate: 0.90              # Lower success rate
+    performance:
+      benchmarks:
+        signal_generation_latency: "< 2000ms"  # More relaxed limits
+
+# Feature Flags
+features:
+  enable_paper_trading: true
+  enable_live_trading: false               # Always false for testing
+  enable_backtesting: true
+  enable_optimization: false
+  enable_machine_learning: false
+  enable_advanced_analytics: false
+
+  experimental:
+    multi_leg_strategies: false
+    cryptocurrency_trading: false
+    forex_trading: false
+
+# Data Validation Rules
+validation:
+  trade_data:
+    required_fields: ["symbol", "strike", "expiry", "entry_price", "quantity"]
+    price_range: [0.01, 10000.0]
+    quantity_range: [1, 1000]
+
+  market_data:
+    price_change_limit: 0.50               # 50% max price change
+    volume_spike_limit: 10.0               # 10x max volume spike
+    staleness_threshold: "5m"              # Max data age
+
+  portfolio_data:
+    balance_consistency: true
+    position_reconciliation: true
+    pnl_validation: true
+
+# Cleanup and Maintenance
+maintenance:
+  cleanup:
+    test_data_retention: "7d"
+    log_retention: "30d"
+    temp_file_cleanup: true
+
+  monitoring:
+    health_checks: true
+    performance_monitoring: true
+    resource_monitoring: true
+
+  alerts:
+    performance_degradation: true
+    error_rate_threshold: 0.01             # 1% error rate alert
+    memory_usage_threshold: 0.80           # 80% memory usage alert

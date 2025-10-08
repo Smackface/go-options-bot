@@ -43,19 +43,19 @@ This project follows a strict **Test-First** approach. Every feature listed belo
   - [x] Test logging and debugging utilities
 
 ### 1.2 Test Data Infrastructure
-- [ ] **Market Data Test Generators** (`test/fixtures/`)
-  - [ ] Stock price movement generators (realistic patterns)
-  - [ ] Options chain generators with proper Greeks
-  - [ ] Volume and open interest simulators
-  - [ ] Market calendar and trading hours simulation
-  - [ ] Historical data replay capabilities
+- [x] **Market Data Test Generators** (`test/fixtures/`) ✅ **COMPLETED**
+  - [x] Stock price movement generators (realistic patterns)
+  - [x] Options chain generators with proper Greeks
+  - [x] Volume and open interest simulators
+  - [x] Market calendar and trading hours simulation
+  - [x] Historical data replay capabilities
 
-- [ ] **Trading Scenario Generators** (`test/fixtures/`)
-  - [ ] FOTM options scenario builders
-  - [ ] Mispricing pattern generators
-  - [ ] Risk scenario creators (edge cases)
-  - [ ] Portfolio state generators
-  - [ ] P&L scenario builders
+- [x] **Trading Scenario Generators** (`test/fixtures/`) ✅ **COMPLETED**
+  - [x] FOTM options scenario builders
+  - [x] Mispricing pattern generators
+  - [x] Risk scenario creators (edge cases)
+  - [x] Portfolio state generators
+  - [x] P&L scenario builders
 
 ### 1.3 Mock Service Infrastructure
 - [ ] **Mock Market Data Providers** (`test/mocks/`)

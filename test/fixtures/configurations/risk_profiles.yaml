@@ -1,0 +1,348 @@
+description: "Risk management profiles for different testing scenarios"
+version: "1.0.0"
+last_updated: "2025-10-08T15:30:00Z"
+
+# Conservative Risk Profile
+conservative:
+  name: "Conservative Risk Management"
+  description: "Low-risk profile for stable, consistent returns"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.05              # 5% maximum portfolio risk
+    max_position_risk: 0.01               # 1% maximum per position
+    max_sector_exposure: 0.15             # 15% maximum sector exposure
+    max_correlation: 0.50                 # 50% maximum position correlation
+    max_positions: 5                      # Maximum 5 open positions
+
+  position_sizing:
+    base_size: 0.01                       # 1% base position size
+    volatility_multiplier: 0.5            # Reduce size in high volatility
+    liquidity_multiplier: 0.8             # Reduce size for low liquidity
+    confidence_multiplier: 1.2            # Increase size for high confidence
+
+  trading_parameters:
+    profit_target_multiplier: 1.5         # 50% profit target
+    stop_loss_percentage: 0.80            # 20% stop loss (80% of entry)
+    confidence_threshold: 0.80            # 80% minimum confidence
+    min_time_to_expiry: 21                # Minimum 3 weeks to expiry
+    max_holding_period: "4h"              # Maximum 4 hour holds
+
+  circuit_breakers:
+    daily_loss_limit: 0.02                # 2% daily loss limit
+    consecutive_loss_limit: 2             # Max 2 consecutive losses
+    drawdown_limit: 0.08                  # 8% maximum drawdown
+    cooldown_period: "1h"                 # 1 hour cooldown after stop
+
+  market_conditions:
+    min_volume_multiplier: 2.0            # 2x average volume required
+    max_volatility: 0.40                  # 40% max implied volatility
+    avoid_earnings: true                  # Avoid earnings periods
+    market_hours_only: true               # Trade only regular hours
+
+  testing_scenarios:
+    expected_win_rate: 0.70
+    expected_sharpe_ratio: 2.5
+    expected_max_drawdown: 0.05
+    stress_test_tolerance: "low"
+
+# Moderate Risk Profile
+moderate:
+  name: "Moderate Risk Management"
+  description: "Balanced risk/reward for typical trading conditions"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.10              # 10% maximum portfolio risk
+    max_position_risk: 0.02               # 2% maximum per position
+    max_sector_exposure: 0.25             # 25% maximum sector exposure
+    max_correlation: 0.70                 # 70% maximum position correlation
+    max_positions: 10                     # Maximum 10 open positions
+
+  position_sizing:
+    base_size: 0.02                       # 2% base position size
+    volatility_multiplier: 0.8            # Moderate volatility adjustment
+    liquidity_multiplier: 0.9             # Moderate liquidity adjustment
+    confidence_multiplier: 1.5            # Increase size for high confidence
+
+  trading_parameters:
+    profit_target_multiplier: 2.0         # 100% profit target
+    stop_loss_percentage: 0.60            # 40% stop loss (60% of entry)
+    confidence_threshold: 0.70            # 70% minimum confidence
+    min_time_to_expiry: 14                # Minimum 2 weeks to expiry
+    max_holding_period: "6h"              # Maximum 6 hour holds
+
+  circuit_breakers:
+    daily_loss_limit: 0.05                # 5% daily loss limit
+    consecutive_loss_limit: 3             # Max 3 consecutive losses
+    drawdown_limit: 0.15                  # 15% maximum drawdown
+    cooldown_period: "30m"                # 30 minute cooldown after stop
+
+  market_conditions:
+    min_volume_multiplier: 1.5            # 1.5x average volume required
+    max_volatility: 0.60                  # 60% max implied volatility
+    avoid_earnings: false                 # Allow earnings periods
+    market_hours_only: true               # Trade only regular hours
+
+  testing_scenarios:
+    expected_win_rate: 0.65
+    expected_sharpe_ratio: 2.0
+    expected_max_drawdown: 0.10
+    stress_test_tolerance: "medium"
+
+# Aggressive Risk Profile
+aggressive:
+  name: "Aggressive Risk Management"
+  description: "High-risk profile for maximum return potential"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.20              # 20% maximum portfolio risk
+    max_position_risk: 0.05               # 5% maximum per position
+    max_sector_exposure: 0.40             # 40% maximum sector exposure
+    max_correlation: 0.85                 # 85% maximum position correlation
+    max_positions: 20                     # Maximum 20 open positions
+
+  position_sizing:
+    base_size: 0.05                       # 5% base position size
+    volatility_multiplier: 1.2            # Increase size in high volatility
+    liquidity_multiplier: 1.0             # No liquidity adjustment
+    confidence_multiplier: 2.0            # Double size for high confidence
+
+  trading_parameters:
+    profit_target_multiplier: 3.0         # 200% profit target
+    stop_loss_percentage: 0.40            # 60% stop loss (40% of entry)
+    confidence_threshold: 0.60            # 60% minimum confidence
+    min_time_to_expiry: 7                 # Minimum 1 week to expiry
+    max_holding_period: "8h"              # Maximum 8 hour holds
+
+  circuit_breakers:
+    daily_loss_limit: 0.10                # 10% daily loss limit
+    consecutive_loss_limit: 5             # Max 5 consecutive losses
+    drawdown_limit: 0.25                  # 25% maximum drawdown
+    cooldown_period: "15m"                # 15 minute cooldown after stop
+
+  market_conditions:
+    min_volume_multiplier: 1.0            # 1x average volume required
+    max_volatility: 1.00                  # 100% max implied volatility
+    avoid_earnings: false                 # Allow earnings periods
+    market_hours_only: false              # Allow extended hours
+
+  testing_scenarios:
+    expected_win_rate: 0.55
+    expected_sharpe_ratio: 1.5
+    expected_max_drawdown: 0.20
+    stress_test_tolerance: "high"
+
+# Scalping Risk Profile
+scalping:
+  name: "Scalping Risk Management"
+  description: "Ultra-short term, high-frequency trading profile"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.15              # 15% maximum portfolio risk
+    max_position_risk: 0.03               # 3% maximum per position
+    max_sector_exposure: 0.50             # 50% maximum sector exposure
+    max_correlation: 0.90                 # 90% maximum position correlation
+    max_positions: 15                     # Maximum 15 open positions
+
+  position_sizing:
+    base_size: 0.03                       # 3% base position size
+    volatility_multiplier: 1.5            # Leverage volatility
+    liquidity_multiplier: 1.2             # Prefer high liquidity
+    confidence_multiplier: 1.8            # Strong confidence weighting
+
+  trading_parameters:
+    profit_target_multiplier: 1.25        # 25% profit target
+    stop_loss_percentage: 0.85            # 15% stop loss (85% of entry)
+    confidence_threshold: 0.75            # 75% minimum confidence
+    min_time_to_expiry: 3                 # Minimum 3 days to expiry
+    max_holding_period: "2h"              # Maximum 2 hour holds
+
+  circuit_breakers:
+    daily_loss_limit: 0.08                # 8% daily loss limit
+    consecutive_loss_limit: 4             # Max 4 consecutive losses
+    drawdown_limit: 0.12                  # 12% maximum drawdown
+    cooldown_period: "10m"                # 10 minute cooldown after stop
+
+  market_conditions:
+    min_volume_multiplier: 2.5            # 2.5x average volume required
+    max_volatility: 0.80                  # 80% max implied volatility
+    avoid_earnings: true                  # Avoid earnings periods
+    market_hours_only: true               # Trade only regular hours
+
+  testing_scenarios:
+    expected_win_rate: 0.80
+    expected_sharpe_ratio: 3.0
+    expected_max_drawdown: 0.08
+    stress_test_tolerance: "medium"
+
+# Defensive Risk Profile
+defensive:
+  name: "Defensive Risk Management"
+  description: "Capital preservation focused with minimal risk"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.03              # 3% maximum portfolio risk
+    max_position_risk: 0.005              # 0.5% maximum per position
+    max_sector_exposure: 0.10             # 10% maximum sector exposure
+    max_correlation: 0.30                 # 30% maximum position correlation
+    max_positions: 3                      # Maximum 3 open positions
+
+  position_sizing:
+    base_size: 0.005                      # 0.5% base position size
+    volatility_multiplier: 0.3            # Minimize volatility exposure
+    liquidity_multiplier: 0.7             # Prefer high liquidity
+    confidence_multiplier: 1.1            # Minimal confidence weighting
+
+  trading_parameters:
+    profit_target_multiplier: 1.2         # 20% profit target
+    stop_loss_percentage: 0.90            # 10% stop loss (90% of entry)
+    confidence_threshold: 0.85            # 85% minimum confidence
+    min_time_to_expiry: 30                # Minimum 30 days to expiry
+    max_holding_period: "2h"              # Maximum 2 hour holds
+
+  circuit_breakers:
+    daily_loss_limit: 0.01                # 1% daily loss limit
+    consecutive_loss_limit: 1             # Max 1 consecutive loss
+    drawdown_limit: 0.05                  # 5% maximum drawdown
+    cooldown_period: "2h"                 # 2 hour cooldown after stop
+
+  market_conditions:
+    min_volume_multiplier: 3.0            # 3x average volume required
+    max_volatility: 0.25                  # 25% max implied volatility
+    avoid_earnings: true                  # Avoid earnings periods
+    market_hours_only: true               # Trade only regular hours
+
+  testing_scenarios:
+    expected_win_rate: 0.85
+    expected_sharpe_ratio: 3.5
+    expected_max_drawdown: 0.03
+    stress_test_tolerance: "very_low"
+
+# Testing-Specific Risk Profiles
+unit_testing:
+  name: "Unit Testing Profile"
+  description: "Minimal risk for unit test validation"
+
+  portfolio_limits:
+    max_portfolio_risk: 1.00              # 100% for testing
+    max_position_risk: 0.50               # 50% for testing
+    max_positions: 1                      # Single position testing
+
+  trading_parameters:
+    profit_target_multiplier: 2.0
+    stop_loss_percentage: 0.60
+    confidence_threshold: 0.50
+
+integration_testing:
+  name: "Integration Testing Profile"
+  description: "Realistic parameters for integration testing"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.20
+    max_position_risk: 0.05
+    max_positions: 5
+
+  trading_parameters:
+    profit_target_multiplier: 2.0
+    stop_loss_percentage: 0.60
+    confidence_threshold: 0.70
+
+stress_testing:
+  name: "Stress Testing Profile"
+  description: "Extreme conditions for stress testing"
+
+  portfolio_limits:
+    max_portfolio_risk: 0.50              # 50% for stress testing
+    max_position_risk: 0.10               # 10% for stress testing
+    max_positions: 50                     # High position count
+
+  circuit_breakers:
+    daily_loss_limit: 0.30                # 30% for stress testing
+    consecutive_loss_limit: 10            # Allow many losses
+    drawdown_limit: 0.40                  # 40% drawdown tolerance
+
+# Risk Profile Comparison Matrix
+comparison_matrix:
+  risk_tolerance:
+    defensive: 1
+    conservative: 2
+    scalping: 3
+    moderate: 4
+    aggressive: 5
+
+  return_potential:
+    defensive: 1
+    conservative: 2
+    scalping: 3
+    moderate: 4
+    aggressive: 5
+
+  volatility_acceptance:
+    defensive: 1
+    conservative: 2
+    moderate: 3
+    scalping: 4
+    aggressive: 5
+
+  complexity:
+    defensive: 1
+    conservative: 2
+    moderate: 3
+    scalping: 4
+    aggressive: 5
+
+# Profile Selection Guidelines
+selection_guidelines:
+  market_conditions:
+    high_volatility: ["defensive", "conservative"]
+    normal_volatility: ["conservative", "moderate"]
+    low_volatility: ["moderate", "aggressive", "scalping"]
+
+  portfolio_size:
+    small: ["defensive", "conservative"]
+    medium: ["conservative", "moderate"]
+    large: ["moderate", "aggressive", "scalping"]
+
+  experience_level:
+    beginner: ["defensive", "conservative"]
+    intermediate: ["conservative", "moderate"]
+    advanced: ["moderate", "aggressive", "scalping"]
+
+  trading_goals:
+    capital_preservation: ["defensive"]
+    steady_growth: ["conservative", "moderate"]
+    aggressive_growth: ["aggressive", "scalping"]
+    income_generation: ["moderate", "scalping"]
+
+# Validation Rules
+validation_rules:
+  portfolio_risk_consistency:
+    max_position_risk_ratio: 0.5          # Position risk ≤ 50% of portfolio risk
+    position_count_scaling: true          # More positions = lower individual risk
+
+  profit_loss_consistency:
+    stop_loss_multiple: 2.0               # Profit target ≥ 2× stop loss
+    risk_reward_minimum: 1.5              # Minimum 1.5:1 risk/reward
+
+  time_horizon_consistency:
+    holding_period_expiry_ratio: 0.3      # Max hold ≤ 30% of time to expiry
+    min_time_buffer: 7                    # Minimum 7 days before expiry
+
+# Performance Benchmarks
+performance_benchmarks:
+  conservative:
+    annual_return: 0.15                   # 15% expected annual return
+    sharpe_ratio: 2.5
+    max_drawdown: 0.05
+    win_rate: 0.70
+
+  moderate:
+    annual_return: 0.25                   # 25% expected annual return
+    sharpe_ratio: 2.0
+    max_drawdown: 0.10
+    win_rate: 0.65
+
+  aggressive:
+    annual_return: 0.40                   # 40% expected annual return
+    sharpe_ratio: 1.5
+    max_drawdown: 0.20
+    win_rate: 0.55
