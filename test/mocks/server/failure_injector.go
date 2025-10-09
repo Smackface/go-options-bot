@@ -5,6 +5,8 @@ import (
 	"math/rand"
 	"sync"
 	"time"
+
+	"github.com/options-bot/test/utils"
 )
 
 // FailureType represents different types of failures that can be injected
@@ -39,16 +41,35 @@ type FailureInjector struct {
 	consecutiveFailures int
 	customFailures   map[string]*InjectedFailure
 	globalFailures   []*InjectedFailure
+	logger           *testutils.InfrastructureLogger
+	name             string // identifier for this injector
 }
 
 // NewFailureInjector creates a new failure injector
 func NewFailureInjector(failureRate, timeoutRate float64) *FailureInjector {
-	return &FailureInjector{
+	return NewFailureInjectorWithName("default", failureRate, timeoutRate)
+}
+
+// NewFailureInjectorWithName creates a new failure injector with a specific name for logging
+func NewFailureInjectorWithName(name string, failureRate, timeoutRate float64) *FailureInjector {
+	fi := &FailureInjector{
 		failureRate:     failureRate,
 		timeoutRate:     timeoutRate,
 		customFailures:  make(map[string]*InjectedFailure),
 		globalFailures:  make([]*InjectedFailure, 0),
+		logger:          testutils.GetGlobalLogger(),
+		name:            name,
 	}
+
+	// Log failure injector creation
+	fi.logger.Log(testutils.INFO, testutils.CategoryFailure, "FailureInjector", "injector_created",
+		"Failure injector created", map[string]interface{}{
+			"name":         name,
+			"failure_rate": failureRate,
+			"timeout_rate": timeoutRate,
+		})
+
+	return fi
 }
 
 // ShouldFail determines if a failure should be injected
@@ -56,44 +77,92 @@ func (fi *FailureInjector) ShouldFail() *InjectedFailure {
 	fi.mu.Lock()
 	defer fi.mu.Unlock()
 
+	// Log evaluation start
+	fi.logger.Log(testutils.TRACE, testutils.CategoryFailure, "FailureInjector", "evaluating_failure",
+		"Evaluating whether to inject failure", map[string]interface{}{
+			"name":                 fi.name,
+			"failure_rate":         fi.failureRate,
+			"timeout_rate":         fi.timeoutRate,
+			"circuit_breaker_open": fi.circuitBreakerOpen,
+			"consecutive_failures": fi.consecutiveFailures,
+		})
+
 	// Check if circuit breaker is open
 	if fi.circuitBreakerOpen {
-		return &InjectedFailure{
+		failure := &InjectedFailure{
 			Type:    FailureTypeServiceUnavailable,
 			Message: "Circuit breaker is open",
 		}
+		fi.logger.LogFailureInjection("FailureInjector", failure.Type.String(),
+			"Circuit breaker open", map[string]interface{}{
+				"name":                 fi.name,
+				"consecutive_failures": fi.consecutiveFailures,
+			})
+		return failure
 	}
 
 	// Check global failures first
-	for _, failure := range fi.globalFailures {
-		if rand.Float64() < failure.Probability {
+	for i, failure := range fi.globalFailures {
+		roll := rand.Float64()
+		if roll < failure.Probability {
 			fi.recordFailure(failure.Type)
+			fi.logger.LogFailureInjection("FailureInjector", failure.Type.String(),
+				"Global failure triggered", map[string]interface{}{
+					"name":        fi.name,
+					"failure_idx": i,
+					"probability": failure.Probability,
+					"roll":        roll,
+				})
 			return failure
 		}
 	}
 
 	// Check timeout failure
-	if rand.Float64() < fi.timeoutRate {
+	timeoutRoll := rand.Float64()
+	if timeoutRoll < fi.timeoutRate {
 		fi.timeoutCount++
-		return &InjectedFailure{
+		failure := &InjectedFailure{
 			Type:     FailureTypeTimeout,
 			Message:  "Request timeout",
 			Duration: 30 * time.Second,
 		}
+		fi.logger.LogFailureInjection("FailureInjector", failure.Type.String(),
+			"Timeout failure triggered", map[string]interface{}{
+				"name":          fi.name,
+				"timeout_rate":  fi.timeoutRate,
+				"roll":          timeoutRoll,
+				"timeout_count": fi.timeoutCount,
+			})
+		return failure
 	}
 
 	// Check general failure
-	if rand.Float64() < fi.failureRate {
+	failureRoll := rand.Float64()
+	if failureRoll < fi.failureRate {
 		failureType := fi.selectRandomFailureType()
 		fi.recordFailure(failureType)
-		return &InjectedFailure{
+		failure := &InjectedFailure{
 			Type:    failureType,
 			Message: fi.getFailureMessage(failureType),
 		}
+		fi.logger.LogFailureInjection("FailureInjector", failure.Type.String(),
+			"Random failure triggered", map[string]interface{}{
+				"name":         fi.name,
+				"failure_rate": fi.failureRate,
+				"roll":         failureRoll,
+				"failure_type": failureType.String(),
+			})
+		return failure
 	}
 
 	// Reset consecutive failures on success
 	fi.consecutiveFailures = 0
+	fi.logger.Log(testutils.TRACE, testutils.CategoryFailure, "FailureInjector", "no_failure",
+		"No failure injected", map[string]interface{}{
+			"name":         fi.name,
+			"failure_rate": fi.failureRate,
+			"timeout_rate": fi.timeoutRate,
+		})
 	return nil
 }
 
@@ -102,15 +171,36 @@ func (fi *FailureInjector) recordFailure(failureType FailureType) {
 	fi.failureCount++
 	fi.consecutiveFailures++
 
+	fi.logger.Log(testutils.DEBUG, testutils.CategoryFailure, "FailureInjector", "failure_recorded",
+		"Failure recorded", map[string]interface{}{
+			"name":                 fi.name,
+			"failure_type":         failureType.String(),
+			"failure_count":        fi.failureCount,
+			"consecutive_failures": fi.consecutiveFailures,
+		})
+
 	// Open circuit breaker after too many consecutive failures
 	if fi.consecutiveFailures >= 5 {
 		fi.circuitBreakerOpen = true
+		fi.logger.Log(testutils.WARN, testutils.CategoryFailure, "FailureInjector", "circuit_breaker_opened",
+			"Circuit breaker opened due to consecutive failures", map[string]interface{}{
+				"name":                 fi.name,
+				"consecutive_failures": fi.consecutiveFailures,
+				"total_failures":       fi.failureCount,
+				"trigger_failure":      failureType.String(),
+			})
+
 		// Auto-reset circuit breaker after 30 seconds
 		go func() {
 			time.Sleep(30 * time.Second)
 			fi.mu.Lock()
 			fi.circuitBreakerOpen = false
 			fi.consecutiveFailures = 0
+			fi.logger.Log(testutils.INFO, testutils.CategoryFailure, "FailureInjector", "circuit_breaker_auto_reset",
+				"Circuit breaker automatically reset", map[string]interface{}{
+					"name":         fi.name,
+					"reset_after":  "30s",
+				})
 			fi.mu.Unlock()
 		}()
 	}

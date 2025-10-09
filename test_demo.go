@@ -9,9 +9,9 @@ import (
 	"github.com/options-bot/test/mocks/server"
 )
 
-func main() {
+func testDemoV1() {
 	fmt.Println("🚀 Options Trading Bot - Mock Infrastructure Demo")
-	fmt.Println("=" * 50)
+	fmt.Println("====================================================")
 
 	// Initialize market data
 	marketData := fixtures.NewMarketDataFixtures()

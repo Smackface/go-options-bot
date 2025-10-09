@@ -23,7 +23,14 @@ test/mocks/
 ├── trading_mock.go           # Trading strategy and execution mocks
 ├── storage_mock.go           # Storage layer mocks
 ├── providers/                # Future: specific provider mocks
-└── server/                   # Future: mock server implementations
+└── server/ ✅                # Mock server implementations [COMPLETED]
+    ├── rate_limiter.go           # Token bucket rate limiting with comprehensive logging
+    ├── failure_injector.go       # Circuit breaker and failure simulation with logging
+    ├── polygon_mock_server.go    # Polygon.io API simulation
+    ├── websocket_mock_server.go  # Real-time WebSocket data feeds
+    ├── tradier_mock_server.go    # Tradier broker API simulation
+    ├── notification_mock_server.go # Discord/Slack webhook simulation
+    └── monitoring_mock_server.go # Prometheus/AlertManager simulation
 ```
 
 ## Core Mock Categories
@@ -291,6 +298,277 @@ type MockTrade struct {
 ### 3. Storage Mocks (`storage_mock.go`)
 
 **Purpose**: Provides mock implementations for all data persistence operations including trade logging, state management, and JSON file operations.
+
+### 4. Mock Server Infrastructure (`server/`) ✅ **COMPLETED**
+
+**Purpose**: Provides production-quality mock servers that simulate all external API dependencies with realistic behavior, comprehensive logging, and advanced testing capabilities.
+
+#### Rate Limiting System (`rate_limiter.go`)
+
+**Interface Coverage**: Token bucket rate limiting for all mock servers
+```go
+type RateLimiter struct {
+    mu             sync.Mutex
+    tokens         int
+    maxTokens      int
+    refillRate     int // tokens per minute
+    lastRefill     time.Time
+    requestCount   int64
+    rateLimitHits  int64
+    logger         *testutils.InfrastructureLogger
+    name           string // identifier for this rate limiter
+}
+```
+
+**Key Features**:
+- **Industry-Standard Algorithm**: Token bucket implementation matching real API providers
+- **Configurable Limits**: Per-minute and burst limits for different services
+- **Comprehensive Logging**: Detailed logging of token consumption, refill operations, and rate limit decisions
+- **Statistics Tracking**: Request counts, rate limit hits, and performance metrics
+- **Named Instances**: Multiple rate limiters with distinct logging identities
+
+**Key Methods**:
+```go
+func NewRateLimiter(requestsPerMinute, burstLimit int) *RateLimiter
+func NewRateLimiterWithName(name string, requestsPerMinute, burstLimit int) *RateLimiter
+func (rl *RateLimiter) Allow() bool
+func (rl *RateLimiter) Remaining() int
+func (rl *RateLimiter) RequestCount() int64
+func (rl *RateLimiter) RateLimitHits() int64
+func (rl *RateLimiter) Reset()
+```
+
+#### Failure Injection System (`failure_injector.go`)
+
+**Interface Coverage**: Configurable failure simulation with circuit breaker patterns
+```go
+type FailureInjector struct {
+    mu               sync.RWMutex
+    failureRate      float64
+    timeoutRate      float64
+    failureCount     int64
+    timeoutCount     int64
+    circuitBreakerOpen bool
+    consecutiveFailures int
+    customFailures   map[string]*InjectedFailure
+    globalFailures   []*InjectedFailure
+    logger           *testutils.InfrastructureLogger
+    name             string // identifier for this injector
+}
+```
+
+**Key Features**:
+- **Circuit Breaker Patterns**: Automatic failure detection and recovery
+- **Configurable Failure Types**: Timeout, server error, service unavailable, network error, invalid response, rate limit exceeded
+- **Probability-Based Simulation**: Realistic failure rate simulation
+- **Comprehensive Logging**: Detailed logging of failure evaluation, injection decisions, and circuit breaker state changes
+- **Custom Failure Injection**: Endpoint-specific and global failure configuration
+
+**Key Methods**:
+```go
+func NewFailureInjector(failureRate, timeoutRate float64) *FailureInjector
+func NewFailureInjectorWithName(name string, failureRate, timeoutRate float64) *FailureInjector
+func (fi *FailureInjector) ShouldFail() *InjectedFailure
+func (fi *FailureInjector) GetStats() map[string]interface{}
+func (fi *FailureInjector) OpenCircuitBreaker()
+func (fi *FailureInjector) CloseCircuitBreaker()
+func (fi *FailureInjector) Reset()
+```
+
+#### Polygon.io Mock Server (`polygon_mock_server.go`)
+
+**Interface Coverage**: Complete Polygon.io API simulation
+```go
+type PolygonMockServer struct {
+    server      *httptest.Server
+    config      *PolygonServerConfig
+    marketData  *fixtures.MarketDataFixtures
+    rateLimiter *RateLimiter
+    failureInjector *FailureInjector
+    stats       *ServerStats
+}
+```
+
+**Key Features**:
+- **Complete API Coverage**: Stock prices, options chains, market calendar, historical data
+- **Realistic Rate Limiting**: 5 requests/second with burst allowance (matches real API)
+- **WebSocket Support**: Real-time market data streaming simulation
+- **Market Simulation**: Dynamic price movements with volatility
+- **Error Simulation**: API failures, authentication errors, timeouts
+- **Configurable Latency**: 100-200ms typical response times
+
+**Supported Endpoints**:
+- `/v2/aggs/ticker/{ticker}/range/{multiplier}/{timespan}/{from}/{to}` - Historical aggregates
+- `/v2/snapshot/locale/us/markets/stocks/tickers` - Market snapshot
+- `/v3/reference/tickers` - Ticker reference data
+- `/v2/reference/markets` - Market calendar
+- **WebSocket streams** for real-time data
+
+#### Tradier Mock Server (`tradier_mock_server.go`)
+
+**Interface Coverage**: Complete Tradier broker API simulation
+```go
+type TradierMockServer struct {
+    server      *httptest.Server
+    config      *TradierServerConfig
+    marketData  *fixtures.MarketDataFixtures
+    rateLimiter *RateLimiter
+    failureInjector *FailureInjector
+    accounts    map[string]*TradierAccount
+    orders      map[string]*TradierOrder
+    positions   map[string]*TradierPosition
+}
+```
+
+**Key Features**:
+- **Complete Broker API**: Account management, order placement, position tracking
+- **Realistic Trading Flow**: Order processing, fills, settlements, commission calculation
+- **Account Simulation**: Margin, buying power, position calculations
+- **Order Management**: Pending, filled, canceled, rejected states
+- **Paper Trading Simulation**: Complete trade lifecycle without real money
+- **P&L Calculations**: Real-time profit/loss tracking
+
+**Supported Endpoints**:
+- `/v1/accounts` - Account information
+- `/v1/accounts/{account_id}/orders` - Order placement and management
+- `/v1/accounts/{account_id}/positions` - Position tracking
+- `/v1/accounts/{account_id}/balances` - Account balances
+- `/v1/markets/quotes` - Real-time quotes
+- `/v1/markets/options/chains` - Options chains
+
+#### WebSocket Mock Server (`websocket_mock_server.go`)
+
+**Interface Coverage**: Real-time data streaming simulation
+```go
+type WebSocketMockServer struct {
+    server      *httptest.Server
+    upgrader    websocket.Upgrader
+    clients     map[*websocket.Conn]*ClientInfo
+    marketData  *fixtures.MarketDataFixtures
+    rateLimiter *RateLimiter
+    config      *WebSocketServerConfig
+    broadcasting bool
+}
+```
+
+**Key Features**:
+- **Real-time Data Streaming**: Live market data simulation
+- **Multi-client Support**: Concurrent WebSocket connections
+- **Heartbeat Mechanism**: Connection health monitoring
+- **Message Broadcasting**: Efficient data distribution
+- **Subscription Management**: Client-specific data filtering
+- **Connection Resilience**: Automatic reconnection testing support
+
+**Supported Data Types**:
+- Stock price updates
+- Options chain changes
+- Market status updates
+- Trading volume data
+- Real-time quotes
+
+#### Notification Mock Server (`notification_mock_server.go`)
+
+**Interface Coverage**: Discord and Slack webhook simulation
+```go
+type NotificationMockServer struct {
+    server          *httptest.Server
+    config          *NotificationServerConfig
+    failureInjector *FailureInjector
+    discordLimiter  *RateLimiter
+    slackLimiter    *RateLimiter
+    discordStats    *WebhookStats
+    slackStats      *WebhookStats
+    webhookHistory  []WebhookMessage
+}
+```
+
+**Key Features**:
+- **Discord Webhooks**: Complete Discord API simulation with rate limiting
+- **Slack Integration**: Webhook endpoints with payload validation
+- **Message History**: Tracking and retrieval of sent notifications
+- **Rate Limiting**: Discord (5/5s), Slack (1/1s) rate limits
+- **Format Validation**: Discord embeds and Slack attachments
+- **Failure Simulation**: Network issues, authentication failures
+
+**Supported Endpoints**:
+- `/discord/webhooks/{webhook_id}/{token}` - Discord webhook delivery
+- `/slack/webhooks/{team_id}/{webhook_id}/{token}` - Slack webhook delivery
+
+#### Monitoring Mock Server (`monitoring_mock_server.go`)
+
+**Interface Coverage**: Prometheus and AlertManager simulation
+```go
+type MonitoringMockServer struct {
+    server      *httptest.Server
+    config      *MonitoringServerConfig
+    rateLimiter *RateLimiter
+    metrics     map[string]*MetricSeries
+    alerts      map[string]*AlertRule
+    activeAlerts map[string]*ActiveAlert
+    dashboards  map[string]*Dashboard
+}
+```
+
+**Key Features**:
+- **Prometheus Compatibility**: Metrics collection and querying
+- **AlertManager Simulation**: Alert rules and active alert management
+- **Health Checks**: System component health monitoring
+- **Metrics Collection**: Time-series data simulation
+- **Dashboard Support**: Mock endpoints for visualization tools
+- **Query Language**: Basic PromQL query simulation
+
+**Supported Endpoints**:
+- `/api/v1/query` - Prometheus query API
+- `/api/v1/query_range` - Range queries
+- `/api/v1/label/__name__/values` - Metric names
+- `/api/v1/alerts` - Active alerts
+- `/api/v1/rules` - Alert rules
+- `/api/v1/status/buildinfo` - Build information
+
+### Mock Server Usage Examples
+
+#### Basic Setup
+```go
+// Initialize market data fixtures
+marketData := fixtures.NewMarketDataFixtures()
+
+// Create Polygon mock server
+polygonConfig := server.DefaultPolygonConfig()
+polygonServer := server.NewPolygonMockServer(polygonConfig, marketData)
+defer polygonServer.Close()
+
+// Create Tradier mock server
+tradierConfig := server.DefaultTradierConfig()
+tradierServer := server.NewTradierMockServer(tradierConfig, marketData)
+defer tradierServer.Close()
+```
+
+#### Advanced Configuration
+```go
+// Configure high failure rate for resilience testing
+config := server.DefaultPolygonConfig()
+config.FailureRate = 0.1 // 10% failure rate
+config.TimeoutRate = 0.05 // 5% timeout rate
+config.BaseLatency = 500 * time.Millisecond
+
+server := server.NewPolygonMockServer(config, marketData)
+
+// Test system behavior under adverse conditions
+testSystemResilience(server.URL())
+```
+
+#### Performance Testing
+```go
+// Configure for load testing
+config := server.DefaultTradierConfig()
+config.BaseLatency = 50 * time.Millisecond
+config.RequestsPerMinute = 1000
+
+server := server.NewTradierMockServer(config, marketData)
+
+// Run concurrent trading simulation
+benchmarkTradingPerformance(server.URL(), 100) // 100 concurrent traders
+```
 
 #### MockTradeLogger
 

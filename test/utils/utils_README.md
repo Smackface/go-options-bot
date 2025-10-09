@@ -24,6 +24,7 @@ test/utils/
 ├── time_helpers.go           # Time manipulation and trading hours utilities
 ├── data_builders.go          # Test data builders and factories
 ├── test_environment.go       # Complete test environment management
+├── test_logger.go            # Enterprise-grade infrastructure logging system ✅ NEW
 └── test_infrastructure_test.go # Validation tests for the utilities
 ```
 
@@ -317,6 +318,235 @@ func TestTradeScenario(t *testing.T) {
 ### 5. test_environment.go - Complete Test Environment Management
 
 **Purpose**: Provides comprehensive test environment setup that orchestrates all testing utilities, mocks, and configurations for different testing scenarios.
+
+### 6. test_logger.go - Enterprise-Grade Infrastructure Logging System ✅ **NEW**
+
+**Purpose**: Provides production-quality logging infrastructure specifically designed for testing environments, offering complete visibility into system behavior during test execution.
+
+**Key Features**:
+- **Enterprise-Grade Logging**: 5 log levels with structured data and performance monitoring
+- **Specialized Categories**: 10 distinct categories for comprehensive system coverage
+- **Real-time Visibility**: See exactly what's happening in tests without reading code
+- **Performance Monitoring**: Built-in statistics collection and metrics tracking
+- **Method-level Tracing**: Detailed operation monitoring with TraceLogger
+- **Configurable Output**: JSON and human-readable formats with buffering capabilities
+
+**Key Types**:
+```go
+// Log levels for different severity levels
+type LogLevel int
+const (
+    TRACE LogLevel = iota  // Detailed execution flow and method-level operations
+    DEBUG                  // Component interactions and internal state changes
+    INFO                   // Normal operational events and lifecycle changes
+    WARN                   // Non-critical issues and rate limiting events
+    ERROR                  // Error conditions and failures
+)
+
+// Log categories for different system components
+type LogCategory string
+const (
+    CategoryServer      LogCategory = "SERVER"      // Mock server lifecycle and configuration
+    CategoryRequest     LogCategory = "REQUEST"     // Incoming API request logging
+    CategoryResponse    LogCategory = "RESPONSE"    // API response logging with timing
+    CategoryRateLimit   LogCategory = "RATE_LIMIT"  // Token bucket operations and limits
+    CategoryFailure     LogCategory = "FAILURE"     // Failure injection and circuit breakers
+    CategoryMarketData  LogCategory = "MARKET_DATA" // Market data generation and simulation
+    CategoryStats       LogCategory = "STATS"       // Performance metrics and reporting
+    CategoryIntegration LogCategory = "INTEGRATION" // Cross-component integration
+    CategoryLifecycle   LogCategory = "LIFECYCLE"   // Component startup/shutdown
+    CategoryConfig      LogCategory = "CONFIG"      // Configuration loading and validation
+)
+
+// Enterprise-grade infrastructure logger
+type InfrastructureLogger struct {
+    mu              sync.RWMutex
+    minLevel        LogLevel
+    enabledCategories map[LogCategory]bool
+    output          io.Writer
+    jsonFormat      bool
+    showTimestamp   bool
+    showComponent   bool
+    bufferSize      int
+    buffer          []LogEntry
+    stats           map[string]int64
+}
+
+// Logger configuration
+type LoggerConfig struct {
+    MinLevel          LogLevel
+    EnabledCategories []LogCategory
+    Output            io.Writer
+    JSONFormat        bool
+    ShowTimestamp     bool
+    ShowComponent     bool
+    BufferSize        int
+}
+
+// Structured log entry
+type LogEntry struct {
+    Timestamp   time.Time              `json:"timestamp"`
+    Level       string                 `json:"level"`
+    Category    string                 `json:"category"`
+    Component   string                 `json:"component"`
+    Event       string                 `json:"event"`
+    Message     string                 `json:"message"`
+    Data        map[string]interface{} `json:"data,omitempty"`
+    Duration    *time.Duration         `json:"duration,omitempty"`
+    RequestID   string                 `json:"request_id,omitempty"`
+    TraceID     string                 `json:"trace_id,omitempty"`
+}
+
+// Method-level tracing
+type TraceLogger struct {
+    logger    *InfrastructureLogger
+    component string
+    method    string
+    startTime time.Time
+    data      map[string]interface{}
+}
+```
+
+**Key Functions**:
+```go
+// Logger creation and configuration
+func NewInfrastructureLogger(config *LoggerConfig) *InfrastructureLogger
+func DefaultLoggerConfig() *LoggerConfig
+func VerboseLoggerConfig() *LoggerConfig
+
+// Core logging methods
+func (il *InfrastructureLogger) Log(level LogLevel, category LogCategory, component, event, message string, data map[string]interface{})
+func (il *InfrastructureLogger) LogWithDuration(level LogLevel, category LogCategory, component, event, message string, duration time.Duration, data map[string]interface{})
+
+// Specialized logging methods
+func (il *InfrastructureLogger) LogRequest(component, method, path, remoteAddr string, data map[string]interface{})
+func (il *InfrastructureLogger) LogResponse(component string, statusCode int, duration time.Duration, data map[string]interface{})
+func (il *InfrastructureLogger) LogServerStart(component, url string, config map[string]interface{})
+func (il *InfrastructureLogger) LogServerStop(component string, stats map[string]interface{})
+func (il *InfrastructureLogger) LogRateLimit(component string, allowed bool, remaining int, data map[string]interface{})
+func (il *InfrastructureLogger) LogFailureInjection(component, failureType, reason string, data map[string]interface{})
+func (il *InfrastructureLogger) LogMarketData(component, symbol string, dataType string, value interface{}, data map[string]interface{})
+func (il *InfrastructureLogger) LogStats(component string, stats map[string]interface{})
+
+// Statistics and monitoring
+func (il *InfrastructureLogger) GetStats() map[string]int64
+func (il *InfrastructureLogger) GetBufferedLogs(limit int) []LogEntry
+
+// Global logger management
+func GetGlobalLogger() *InfrastructureLogger
+func SetGlobalLogger(logger *InfrastructureLogger)
+
+// Convenience functions
+func LogInfo(category LogCategory, component, message string, data map[string]interface{})
+func LogDebug(category LogCategory, component, message string, data map[string]interface{})
+func LogWarn(category LogCategory, component, message string, data map[string]interface{})
+func LogError(category LogCategory, component, message string, data map[string]interface{})
+
+// Method-level tracing
+func StartTrace(component, method string, data map[string]interface{}) *TraceLogger
+func (tl *TraceLogger) End(result string, resultData map[string]interface{})
+func (tl *TraceLogger) EndWithError(err error, resultData map[string]interface{})
+```
+
+**Usage Examples**:
+```go
+// Configure comprehensive logging for testing
+func setupVerboseLogging() {
+    verboseLogger := testutils.NewInfrastructureLogger(testutils.VerboseLoggerConfig())
+    testutils.SetGlobalLogger(verboseLogger)
+}
+
+// Log server lifecycle events
+testutils.LogInfo(testutils.CategoryServer, "PolygonMockServer", "Server started", map[string]interface{}{
+    "url": serverURL,
+    "config": serverConfig,
+})
+
+// Log rate limiting decisions
+logger.LogRateLimit("RateLimiter", allowed, remaining, map[string]interface{}{
+    "request_count": requestCount,
+    "limit_hits": limitHits,
+})
+
+// Log failure injection events
+logger.LogFailureInjection("FailureInjector", "timeout", "Random failure triggered", map[string]interface{}{
+    "failure_rate": 0.1,
+    "roll": 0.05,
+})
+
+// Method-level tracing
+trace := testutils.StartTrace("TradingEngine", "process_signal", map[string]interface{}{
+    "symbol": "AAPL",
+    "signal_type": "mispricing",
+})
+
+// Process the signal...
+
+trace.End("success", map[string]interface{}{
+    "trades_generated": 2,
+    "processing_time": "150ms",
+})
+
+// Error tracing
+if err != nil {
+    trace.EndWithError(err, map[string]interface{}{
+        "error_type": "validation_failed",
+    })
+}
+```
+
+**Configuration Examples**:
+```go
+// Minimal logging for fast tests
+minimalConfig := &LoggerConfig{
+    MinLevel: INFO,
+    EnabledCategories: []LogCategory{CategoryServer, CategoryFailure},
+    Output: os.Stdout,
+    JSONFormat: false,
+    ShowTimestamp: false,
+    BufferSize: 100,
+}
+
+// Comprehensive logging for debugging
+verboseConfig := &LoggerConfig{
+    MinLevel: TRACE,
+    EnabledCategories: []LogCategory{
+        CategoryServer, CategoryRequest, CategoryResponse,
+        CategoryRateLimit, CategoryFailure, CategoryMarketData,
+        CategoryStats, CategoryIntegration, CategoryLifecycle, CategoryConfig,
+    },
+    Output: os.Stdout,
+    JSONFormat: false,
+    ShowTimestamp: true,
+    ShowComponent: true,
+    BufferSize: 1000,
+}
+
+// JSON logging for automated analysis
+jsonConfig := &LoggerConfig{
+    MinLevel: DEBUG,
+    EnabledCategories: []LogCategory{CategoryStats, CategoryFailure},
+    Output: logFile,
+    JSONFormat: true,
+    BufferSize: 500,
+}
+```
+
+**Integration with Mock Infrastructure**:
+The InfrastructureLogger is fully integrated throughout the mock infrastructure:
+
+- **Rate Limiters**: Log token consumption, refill operations, and rate limit decisions
+- **Failure Injectors**: Log failure evaluation, circuit breaker state, and injection decisions
+- **Mock Servers**: Log server lifecycle, request/response cycles, and performance metrics
+- **WebSocket Servers**: Log connection management, message broadcasting, and client interactions
+- **Demo Applications**: Showcase comprehensive logging capabilities with real-time visibility
+
+**Benefits for Testing**:
+- **Complete Visibility**: See exactly what's happening during test execution without reading code
+- **Performance Monitoring**: Built-in timing and statistics collection for performance analysis
+- **Debugging Support**: Detailed logging helps identify issues quickly
+- **Test Documentation**: Logs serve as documentation of system behavior during tests
+- **Regression Detection**: Compare log patterns across test runs to detect regressions
 
 **Key Features**:
 - **Complete Environment Setup**: Orchestrates all testing components in a single setup
