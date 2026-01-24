@@ -40,6 +40,7 @@ type MockWebSocketFeed struct {
 	subscriptions   map[string]bool
 	heartbeatTicker *time.Ticker
 	stopChan        chan struct{}
+	heartbeatWg     sync.WaitGroup
 	reconnectCount  int64
 	messageSeq      int64
 
@@ -91,9 +92,8 @@ func (f *MockWebSocketFeed) Connect(ctx context.Context) error {
 
 func (f *MockWebSocketFeed) Disconnect() {
 	f.mu.Lock()
-	defer f.mu.Unlock()
-
 	if f.state == StateDisconnected {
+		f.mu.Unlock()
 		return
 	}
 
@@ -102,7 +102,14 @@ func (f *MockWebSocketFeed) Disconnect() {
 		f.heartbeatTicker.Stop()
 	}
 	close(f.stopChan)
+	f.mu.Unlock()
+
+	// Wait for heartbeat goroutine to finish before resetting stopChan
+	f.heartbeatWg.Wait()
+
+	f.mu.Lock()
 	f.stopChan = make(chan struct{})
+	f.mu.Unlock()
 }
 
 func (f *MockWebSocketFeed) Subscribe(symbols []string) error {
@@ -147,10 +154,14 @@ func (f *MockWebSocketFeed) Errors() <-chan error {
 
 func (f *MockWebSocketFeed) startHeartbeat() {
 	f.heartbeatTicker = time.NewTicker(f.heartbeatInterval)
+	// Capture stopChan locally to avoid race with Disconnect() reassigning it
+	stopChan := f.stopChan
+	f.heartbeatWg.Add(1)
 	go func() {
+		defer f.heartbeatWg.Done()
 		for {
 			select {
-			case <-f.stopChan:
+			case <-stopChan:
 				return
 			case <-f.heartbeatTicker.C:
 				f.sendHeartbeat()
