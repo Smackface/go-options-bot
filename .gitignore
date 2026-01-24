@@ -43,7 +43,9 @@ logs/
 
 # Runtime data
 data/
+!test/**/data/
 *.json
+!test/**/*.json
 
 # Environment variables
 .env
