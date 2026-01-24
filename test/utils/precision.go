@@ -114,6 +114,13 @@ func IsPercentEqual(a, b float64) bool {
 	return IsWithinTolerance(a, b, 0.0001)
 }
 
+// FloatEquals checks if two floats are equal within the specified decimal precision.
+// For example, precision=2 means equal within 0.01, precision=4 means within 0.0001.
+func FloatEquals(a, b float64, precision int) bool {
+	tolerance := math.Pow(10, float64(-precision))
+	return math.Abs(a-b) <= tolerance
+}
+
 // NormalizePrice ensures a price is non-negative and rounded to cents.
 func NormalizePrice(price float64) float64 {
 	if price < 0 {
