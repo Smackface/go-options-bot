@@ -43,7 +43,8 @@ type Subscription struct {
 
 // MockWSClient simulates a WebSocket client for testing
 type MockWSClient struct {
-	mu            sync.RWMutex
+	mu            sync.Mutex
+	wg            sync.WaitGroup
 	connected     bool
 	subscriptions map[string]*Subscription
 	messageQueue  chan *WSMessage
@@ -71,31 +72,36 @@ func (c *MockWSClient) Connect(ctx context.Context) error {
 // Close closes the connection
 func (c *MockWSClient) Close() error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	if c.closed {
+		c.mu.Unlock()
 		return nil
 	}
 
 	c.connected = false
 	c.closed = true
+	c.mu.Unlock()
+
+	// Wait for pending goroutines before closing channel
+	c.wg.Wait()
+
+	// Now safe to close the channel
 	close(c.messageQueue)
 	return nil
 }
 
 // IsConnected returns connection status
 func (c *MockWSClient) IsConnected() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.connected
 }
 
 // Subscribe subscribes to a channel
 func (c *MockWSClient) Subscribe(channel string, symbols []string) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 
 	if !c.connected {
+		c.mu.Unlock()
 		return &WebSocketError{Code: "NOT_CONNECTED", Message: "client not connected"}
 	}
 
@@ -107,28 +113,35 @@ func (c *MockWSClient) Subscribe(channel string, symbols []string) error {
 		Active:    true,
 	}
 
-	// Send acknowledgment safely
-	go func() {
-		defer func() { recover() }() // Catch panic from closed channel
-		c.mu.RLock()
-		closed := c.closed
-		c.mu.RUnlock()
-		if closed {
-			return
-		}
-		select {
-		case c.messageQueue <- &WSMessage{
-			Type:      WSAck,
-			Channel:   channel,
-			Symbols:   symbols,
-			Timestamp: time.Now(),
-			Meta: map[string]interface{}{
-				"action": "subscribed",
-			},
-		}:
-		default:
-		}
-	}()
+	// Capture state before releasing lock to avoid race
+	msgQueue := c.messageQueue
+	isClosed := c.closed
+
+	// Track goroutine if we're going to spawn one
+	if !isClosed {
+		c.wg.Add(1)
+	}
+	c.mu.Unlock()
+
+	// Send acknowledgment safely outside the lock
+	if !isClosed {
+		go func() {
+			defer c.wg.Done()
+			defer func() { recover() }() // Catch panic from closed channel
+			select {
+			case msgQueue <- &WSMessage{
+				Type:      WSAck,
+				Channel:   channel,
+				Symbols:   symbols,
+				Timestamp: time.Now(),
+				Meta: map[string]interface{}{
+					"action": "subscribed",
+				},
+			}:
+			default:
+			}
+		}()
+	}
 
 	return nil
 }
@@ -136,9 +149,9 @@ func (c *MockWSClient) Subscribe(channel string, symbols []string) error {
 // Unsubscribe unsubscribes from a channel
 func (c *MockWSClient) Unsubscribe(channel string, symbols []string) error {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 
 	if !c.connected {
+		c.mu.Unlock()
 		return &WebSocketError{Code: "NOT_CONNECTED", Message: "client not connected"}
 	}
 
@@ -148,36 +161,43 @@ func (c *MockWSClient) Unsubscribe(channel string, symbols []string) error {
 		delete(c.subscriptions, key)
 	}
 
-	// Send acknowledgment safely
-	go func() {
-		defer func() { recover() }() // Catch panic from closed channel
-		c.mu.RLock()
-		closed := c.closed
-		c.mu.RUnlock()
-		if closed {
-			return
-		}
-		select {
-		case c.messageQueue <- &WSMessage{
-			Type:      WSAck,
-			Channel:   channel,
-			Symbols:   symbols,
-			Timestamp: time.Now(),
-			Meta: map[string]interface{}{
-				"action": "unsubscribed",
-			},
-		}:
-		default:
-		}
-	}()
+	// Capture state before releasing lock to avoid race
+	msgQueue := c.messageQueue
+	isClosed := c.closed
+
+	// Track goroutine if we're going to spawn one
+	if !isClosed {
+		c.wg.Add(1)
+	}
+	c.mu.Unlock()
+
+	// Send acknowledgment safely outside the lock
+	if !isClosed {
+		go func() {
+			defer c.wg.Done()
+			defer func() { recover() }() // Catch panic from closed channel
+			select {
+			case msgQueue <- &WSMessage{
+				Type:      WSAck,
+				Channel:   channel,
+				Symbols:   symbols,
+				Timestamp: time.Now(),
+				Meta: map[string]interface{}{
+					"action": "unsubscribed",
+				},
+			}:
+			default:
+			}
+		}()
+	}
 
 	return nil
 }
 
 // GetSubscriptions returns active subscriptions
 func (c *MockWSClient) GetSubscriptions() []*Subscription {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	subs := make([]*Subscription, 0, len(c.subscriptions))
 	for _, sub := range c.subscriptions {
@@ -190,15 +210,21 @@ func (c *MockWSClient) GetSubscriptions() []*Subscription {
 
 // SendMessage sends a message (for testing)
 func (c *MockWSClient) SendMessage(msg *WSMessage) error {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-
+	c.mu.Lock()
 	if !c.connected || c.closed {
+		c.mu.Unlock()
 		return &WebSocketError{Code: "NOT_CONNECTED", Message: "client not connected"}
 	}
+	msgQueue := c.messageQueue
+	c.mu.Unlock()
 
-	c.messageQueue <- msg
-	return nil
+	// Send outside lock to avoid blocking while holding lock
+	select {
+	case msgQueue <- msg:
+		return nil
+	default:
+		return &WebSocketError{Code: "QUEUE_FULL", Message: "message queue full"}
+	}
 }
 
 // ReceiveMessage receives a message (blocking)

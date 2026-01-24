@@ -2,7 +2,6 @@ package api_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -273,31 +272,11 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
-// TimeoutMiddleware creates a timeout middleware
+// TimeoutMiddleware creates a timeout middleware using http.TimeoutHandler
+// which properly handles the complexity of concurrent writes to ResponseWriter
 func TimeoutMiddleware(timeout time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), timeout)
-			defer cancel()
-
-			done := make(chan struct{})
-			go func() {
-				next.ServeHTTP(w, r.WithContext(ctx))
-				close(done)
-			}()
-
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusGatewayTimeout)
-				json.NewEncoder(w).Encode(map[string]interface{}{
-					"success": false,
-					"error":   "request timeout",
-				})
-			}
-		})
+		return http.TimeoutHandler(next, timeout, `{"success":false,"error":"request timeout"}`)
 	}
 }
 
@@ -769,7 +748,8 @@ func TestTimeoutMiddleware(t *testing.T) {
 
 	// Note: This test may be flaky depending on timing
 	// The slow endpoint takes 100ms, timeout is 50ms
-	if resp.StatusCode != http.StatusGatewayTimeout && resp.StatusCode != http.StatusOK {
-		t.Errorf("expected status 504 or 200, got %d", resp.StatusCode)
+	// http.TimeoutHandler returns 503 Service Unavailable on timeout
+	if resp.StatusCode != http.StatusServiceUnavailable && resp.StatusCode != http.StatusOK {
+		t.Errorf("expected status 503 or 200, got %d", resp.StatusCode)
 	}
 }
