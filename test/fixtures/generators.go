@@ -3,6 +3,7 @@ package fixtures
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"time"
 
@@ -523,4 +524,472 @@ func (b *PositionBuilder) Build() *types.Position {
 		ProfitTarget:      b.profitTarget,
 		StopLoss:          b.stopLoss,
 	}
+}
+
+// =============================================================================
+// Stock Movement Builders
+// =============================================================================
+
+// StockMovementBuilder builds StockMovement test data.
+type StockMovementBuilder struct {
+	gen           *Generator
+	symbol        string
+	currentPrice  float64
+	openPrice     float64
+	volume        int64
+	detectedAt    time.Time
+}
+
+// NewStockMovementBuilder creates a new StockMovementBuilder.
+func (g *Generator) NewStockMovementBuilder() *StockMovementBuilder {
+	return &StockMovementBuilder{
+		gen:          g,
+		symbol:       "TEST",
+		currentPrice: 100.00,
+		openPrice:    100.00,
+		volume:       1000000,
+		detectedAt:   time.Now(),
+	}
+}
+
+// WithSymbol sets the stock symbol.
+func (b *StockMovementBuilder) WithSymbol(symbol string) *StockMovementBuilder {
+	b.symbol = symbol
+	return b
+}
+
+// WithCurrentPrice sets the current price.
+func (b *StockMovementBuilder) WithCurrentPrice(price float64) *StockMovementBuilder {
+	b.currentPrice = price
+	return b
+}
+
+// WithOpenPrice sets the open price.
+func (b *StockMovementBuilder) WithOpenPrice(price float64) *StockMovementBuilder {
+	b.openPrice = price
+	return b
+}
+
+// WithVolume sets the volume.
+func (b *StockMovementBuilder) WithVolume(volume int64) *StockMovementBuilder {
+	b.volume = volume
+	return b
+}
+
+// WithDetectedAt sets when the movement was detected.
+func (b *StockMovementBuilder) WithDetectedAt(t time.Time) *StockMovementBuilder {
+	b.detectedAt = t
+	return b
+}
+
+// WithChangePercent sets the movement to achieve a specific change percent.
+// Adjusts currentPrice based on openPrice.
+func (b *StockMovementBuilder) WithChangePercent(pct float64) *StockMovementBuilder {
+	b.currentPrice = b.openPrice * (1 + pct/100)
+	return b
+}
+
+// Build creates the StockMovement.
+func (b *StockMovementBuilder) Build() *types.StockMovement {
+	change := b.currentPrice - b.openPrice
+	changePercent := 0.0
+	if b.openPrice != 0 {
+		changePercent = (change / b.openPrice) * 100
+	}
+
+	return &types.StockMovement{
+		Symbol:        b.symbol,
+		CurrentPrice:  b.currentPrice,
+		OpenPrice:     b.openPrice,
+		Change:        change,
+		ChangePercent: changePercent,
+		Volume:        b.volume,
+		DetectedAt:    b.detectedAt,
+	}
+}
+
+// SignificantMoveUp creates a movement with ≥2% upward move (trading trigger).
+func (b *StockMovementBuilder) SignificantMoveUp() *StockMovementBuilder {
+	return b.WithChangePercent(2.5) // Comfortably above 2% threshold
+}
+
+// SignificantMoveDown creates a movement with ≥2% downward move (trading trigger).
+func (b *StockMovementBuilder) SignificantMoveDown() *StockMovementBuilder {
+	return b.WithChangePercent(-2.5) // Comfortably below -2% threshold
+}
+
+// =============================================================================
+// Options Chain Builders
+// =============================================================================
+
+// OptionsChainBuilder builds OptionsChain test data.
+type OptionsChainBuilder struct {
+	gen              *Generator
+	underlyingSymbol string
+	underlyingPrice  float64
+	expiry           time.Time
+	strikeInterval   float64
+	strikeCount      int
+	baseIV           float64
+	calls            map[float64]types.Option
+	puts             map[float64]types.Option
+}
+
+// NewOptionsChainBuilder creates a new OptionsChainBuilder.
+func (g *Generator) NewOptionsChainBuilder() *OptionsChainBuilder {
+	return &OptionsChainBuilder{
+		gen:              g,
+		underlyingSymbol: "TEST",
+		underlyingPrice:  100.00,
+		expiry:           time.Now().AddDate(0, 1, 0), // 1 month out
+		strikeInterval:   5.0,
+		strikeCount:      10,  // 10 strikes above and below ATM
+		baseIV:           0.30,
+		calls:            make(map[float64]types.Option),
+		puts:             make(map[float64]types.Option),
+	}
+}
+
+// WithUnderlying sets the underlying symbol and price.
+func (b *OptionsChainBuilder) WithUnderlying(symbol string, price float64) *OptionsChainBuilder {
+	b.underlyingSymbol = symbol
+	b.underlyingPrice = price
+	return b
+}
+
+// WithExpiry sets the expiration date.
+func (b *OptionsChainBuilder) WithExpiry(expiry time.Time) *OptionsChainBuilder {
+	b.expiry = expiry
+	return b
+}
+
+// WithStrikeInterval sets the interval between strikes.
+func (b *OptionsChainBuilder) WithStrikeInterval(interval float64) *OptionsChainBuilder {
+	b.strikeInterval = interval
+	return b
+}
+
+// WithStrikeCount sets the number of strikes above and below ATM.
+func (b *OptionsChainBuilder) WithStrikeCount(count int) *OptionsChainBuilder {
+	b.strikeCount = count
+	return b
+}
+
+// WithBaseIV sets the base implied volatility.
+func (b *OptionsChainBuilder) WithBaseIV(iv float64) *OptionsChainBuilder {
+	b.baseIV = iv
+	return b
+}
+
+// AddCall adds a specific call option to the chain.
+func (b *OptionsChainBuilder) AddCall(strike float64, opt types.Option) *OptionsChainBuilder {
+	opt.Type = types.Call
+	opt.Strike = strike
+	b.calls[strike] = opt
+	return b
+}
+
+// AddPut adds a specific put option to the chain.
+func (b *OptionsChainBuilder) AddPut(strike float64, opt types.Option) *OptionsChainBuilder {
+	opt.Type = types.Put
+	opt.Strike = strike
+	b.puts[strike] = opt
+	return b
+}
+
+// Build creates the OptionsChain with auto-generated options if not manually added.
+func (b *OptionsChainBuilder) Build() *types.OptionsChain {
+	// If no manual options, generate a realistic chain
+	if len(b.calls) == 0 && len(b.puts) == 0 {
+		b.generateRealisticChain()
+	}
+
+	return &types.OptionsChain{
+		UnderlyingSymbol: b.underlyingSymbol,
+		UnderlyingPrice:  b.underlyingPrice,
+		Expiry:           b.expiry,
+		Calls:            b.calls,
+		Puts:             b.puts,
+		FetchedAt:        time.Now(),
+	}
+}
+
+// generateRealisticChain generates a realistic options chain with proper pricing.
+func (b *OptionsChainBuilder) generateRealisticChain() {
+	// Find ATM strike (round to nearest strike interval)
+	atmStrike := math.Round(b.underlyingPrice/b.strikeInterval) * b.strikeInterval
+
+	// Time to expiry in years
+	timeToExpiry := b.expiry.Sub(time.Now()).Hours() / (24 * 365.25)
+	if timeToExpiry < 0 {
+		timeToExpiry = 0.01 // Minimum
+	}
+
+	// Generate strikes above and below ATM
+	for i := -b.strikeCount; i <= b.strikeCount; i++ {
+		strike := atmStrike + float64(i)*b.strikeInterval
+		if strike <= 0 {
+			continue
+		}
+
+		// Generate call option
+		callOption := b.generateOption(strike, types.Call, timeToExpiry)
+		b.calls[strike] = callOption
+
+		// Generate put option
+		putOption := b.generateOption(strike, types.Put, timeToExpiry)
+		b.puts[strike] = putOption
+	}
+}
+
+// generateOption generates a single option with realistic pricing and Greeks.
+func (b *OptionsChainBuilder) generateOption(strike float64, optType types.OptionType, timeToExpiry float64) types.Option {
+	moneyness := b.underlyingPrice / strike
+
+	// Simple approximation of option price and Greeks
+	intrinsicValue := 0.0
+	if optType == types.Call {
+		intrinsicValue = math.Max(0, b.underlyingPrice-strike)
+	} else {
+		intrinsicValue = math.Max(0, strike-b.underlyingPrice)
+	}
+
+	// Time value (simplified Black-Scholes approximation)
+	timeValue := b.underlyingPrice * b.baseIV * math.Sqrt(timeToExpiry) * 0.4
+
+	// Adjust for OTM options (less time value)
+	if optType == types.Call && strike > b.underlyingPrice {
+		otmFactor := math.Exp(-0.5 * math.Pow(math.Log(moneyness), 2) / (b.baseIV * b.baseIV * timeToExpiry))
+		timeValue *= otmFactor
+	} else if optType == types.Put && strike < b.underlyingPrice {
+		otmFactor := math.Exp(-0.5 * math.Pow(math.Log(1/moneyness), 2) / (b.baseIV * b.baseIV * timeToExpiry))
+		timeValue *= otmFactor
+	}
+
+	theoreticalPrice := intrinsicValue + timeValue
+	if theoreticalPrice < 0.01 {
+		theoreticalPrice = 0.01
+	}
+
+	// Add realistic bid-ask spread (wider for OTM)
+	spreadPercent := 0.05 + 0.10*(1-math.Min(1, theoreticalPrice/10))
+	halfSpread := theoreticalPrice * spreadPercent / 2
+
+	bid := math.Max(0.01, theoreticalPrice-halfSpread)
+	ask := theoreticalPrice + halfSpread
+	mark := (bid + ask) / 2
+
+	// Generate Greeks
+	delta, gamma, theta, vega := b.generateGreeks(strike, optType, timeToExpiry)
+
+	// Generate volume and OI with some randomness
+	baseVolume := int64(1000)
+	baseOI := int64(5000)
+
+	// ATM options have more volume
+	atmFactor := math.Exp(-math.Abs(math.Log(moneyness)) * 5)
+	volume := int64(float64(baseVolume) * atmFactor * (0.5 + b.gen.rng.Float64()))
+	openInterest := int64(float64(baseOI) * atmFactor * (0.5 + b.gen.rng.Float64()))
+
+	// IV smile (higher IV for OTM options)
+	ivSkew := 1 + 0.1*math.Abs(math.Log(moneyness))
+	impliedVol := b.baseIV * ivSkew
+
+	return types.Option{
+		Symbol:           fmt.Sprintf("%s%s%s%08d", b.underlyingSymbol, b.expiry.Format("060102"), string(optType)[0:1], int(strike*1000)),
+		UnderlyingSymbol: b.underlyingSymbol,
+		Strike:           strike,
+		Expiry:           b.expiry,
+		Type:             optType,
+		Bid:              roundToTick(bid),
+		Ask:              roundToTick(ask),
+		Mark:             roundToTick(mark),
+		Volume:           volume,
+		OpenInterest:     openInterest,
+		ImpliedVol:       impliedVol,
+		Delta:            delta,
+		Gamma:            gamma,
+		Theta:            theta,
+		Vega:             vega,
+		LastUpdated:      time.Now(),
+	}
+}
+
+// generateGreeks generates realistic Greeks for an option.
+func (b *OptionsChainBuilder) generateGreeks(strike float64, optType types.OptionType, timeToExpiry float64) (delta, gamma, theta, vega float64) {
+	moneyness := b.underlyingPrice / strike
+	sqrtT := math.Sqrt(timeToExpiry)
+
+	// Simplified delta calculation
+	d1 := (math.Log(moneyness) + (0.05+0.5*b.baseIV*b.baseIV)*timeToExpiry) / (b.baseIV * sqrtT)
+	normCDF := 0.5 * (1 + math.Erf(d1/math.Sqrt2))
+
+	if optType == types.Call {
+		delta = normCDF
+	} else {
+		delta = normCDF - 1
+	}
+
+	// Gamma (same for calls and puts)
+	normPDF := math.Exp(-d1*d1/2) / math.Sqrt(2*math.Pi)
+	gamma = normPDF / (b.underlyingPrice * b.baseIV * sqrtT)
+
+	// Theta (simplified, always negative)
+	theta = -(b.underlyingPrice * normPDF * b.baseIV) / (2 * sqrtT) / 365
+
+	// Vega
+	vega = b.underlyingPrice * normPDF * sqrtT / 100 // Per 1% change in IV
+
+	return delta, gamma, theta, vega
+}
+
+// roundToTick rounds a price to the nearest tick (0.01).
+func roundToTick(price float64) float64 {
+	return math.Round(price*100) / 100
+}
+
+// =============================================================================
+// Volume and Open Interest Simulators
+// =============================================================================
+
+// VolumeProfile represents different volume patterns.
+type VolumeProfile string
+
+const (
+	VolumeNormal     VolumeProfile = "normal"
+	VolumeHighLiquid VolumeProfile = "high_liquid"
+	VolumeLowLiquid  VolumeProfile = "low_liquid"
+	VolumeSpike      VolumeProfile = "spike"
+)
+
+// GenerateVolume generates realistic volume based on profile.
+func (g *Generator) GenerateVolume(profile VolumeProfile) int64 {
+	switch profile {
+	case VolumeHighLiquid:
+		return int64(10000 + g.rng.Float64()*90000) // 10k-100k
+	case VolumeLowLiquid:
+		return int64(10 + g.rng.Float64()*990) // 10-1000
+	case VolumeSpike:
+		return int64(50000 + g.rng.Float64()*450000) // 50k-500k
+	default: // VolumeNormal
+		return int64(1000 + g.rng.Float64()*9000) // 1k-10k
+	}
+}
+
+// GenerateOpenInterest generates realistic open interest based on volume.
+func (g *Generator) GenerateOpenInterest(volume int64, multiplier float64) int64 {
+	if multiplier <= 0 {
+		multiplier = 5.0 // Default: OI is typically 5x volume
+	}
+	base := float64(volume) * multiplier
+	// Add some variance
+	variance := base * 0.3 * (g.rng.Float64() - 0.5)
+	return int64(math.Max(float64(volume), base+variance))
+}
+
+// =============================================================================
+// Market Calendar Utilities
+// =============================================================================
+
+// MarketCalendar provides market hours and trading day utilities.
+type MarketCalendar struct {
+	location *time.Location
+}
+
+// NewMarketCalendar creates a new MarketCalendar for US markets.
+func NewMarketCalendar() *MarketCalendar {
+	loc, _ := time.LoadLocation("America/New_York")
+	return &MarketCalendar{location: loc}
+}
+
+// IsMarketOpen returns true if the market is open at the given time.
+func (mc *MarketCalendar) IsMarketOpen(t time.Time) bool {
+	// Convert to Eastern Time
+	et := t.In(mc.location)
+
+	// Check if weekend
+	weekday := et.Weekday()
+	if weekday == time.Saturday || weekday == time.Sunday {
+		return false
+	}
+
+	// Check market hours (9:30 AM - 4:00 PM ET)
+	hour, minute, _ := et.Clock()
+	marketMinutes := hour*60 + minute
+	openMinutes := 9*60 + 30   // 9:30 AM
+	closeMinutes := 16 * 60    // 4:00 PM
+
+	return marketMinutes >= openMinutes && marketMinutes < closeMinutes
+}
+
+// NextMarketOpen returns the next market open time.
+func (mc *MarketCalendar) NextMarketOpen(from time.Time) time.Time {
+	et := from.In(mc.location)
+
+	// Start with today at market open
+	candidate := time.Date(et.Year(), et.Month(), et.Day(), 9, 30, 0, 0, mc.location)
+
+	// If we're past market open today, start from tomorrow
+	if et.After(candidate) {
+		candidate = candidate.AddDate(0, 0, 1)
+	}
+
+	// Skip weekends
+	for candidate.Weekday() == time.Saturday || candidate.Weekday() == time.Sunday {
+		candidate = candidate.AddDate(0, 0, 1)
+	}
+
+	return candidate
+}
+
+// NextMarketClose returns the next market close time.
+func (mc *MarketCalendar) NextMarketClose(from time.Time) time.Time {
+	et := from.In(mc.location)
+
+	// Start with today at market close
+	candidate := time.Date(et.Year(), et.Month(), et.Day(), 16, 0, 0, 0, mc.location)
+
+	// If we're past market close today, start from tomorrow
+	if et.After(candidate) {
+		candidate = candidate.AddDate(0, 0, 1)
+	}
+
+	// Skip weekends
+	for candidate.Weekday() == time.Saturday || candidate.Weekday() == time.Sunday {
+		candidate = candidate.AddDate(0, 0, 1)
+	}
+
+	return candidate
+}
+
+// TradingDaysBetween returns the number of trading days between two dates.
+func (mc *MarketCalendar) TradingDaysBetween(start, end time.Time) int {
+	if end.Before(start) {
+		start, end = end, start
+	}
+
+	count := 0
+	current := start.In(mc.location)
+	endET := end.In(mc.location)
+
+	for !current.After(endET) {
+		if current.Weekday() != time.Saturday && current.Weekday() != time.Sunday {
+			count++
+		}
+		current = current.AddDate(0, 0, 1)
+	}
+
+	return count
+}
+
+// GenerateTradingTime generates a random time during market hours.
+func (g *Generator) GenerateTradingTime(date time.Time) time.Time {
+	loc, _ := time.LoadLocation("America/New_York")
+
+	// Random minute between 9:30 AM and 4:00 PM (390 minutes)
+	minutesSinceOpen := g.rng.Intn(390)
+	hour := 9 + (minutesSinceOpen+30)/60
+	minute := (minutesSinceOpen + 30) % 60
+
+	return time.Date(date.Year(), date.Month(), date.Day(), hour, minute, 0, 0, loc)
 }
