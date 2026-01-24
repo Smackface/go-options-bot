@@ -466,11 +466,11 @@ func TestConcurrentStateAccess(t *testing.T) {
 	tempDir := t.TempDir()
 	filePath := filepath.Join(tempDir, "state.json")
 
-	gen := fixtures.NewGenerator(42)
+	initGen := fixtures.NewGenerator(42)
 	sm := NewStateManager(filePath)
 
 	// Initialize with portfolio
-	portfolio := gen.NewPortfolioBuilder().
+	portfolio := initGen.NewPortfolioBuilder().
 		WithBalance(10000).
 		WithInitialBalance(10000).
 		Build()
@@ -485,8 +485,11 @@ func TestConcurrentStateAccess(t *testing.T) {
 	// Concurrent writers
 	for i := 0; i < 10; i++ {
 		wg.Add(1)
+		workerID := i
 		go func(id int) {
 			defer wg.Done()
+			// Each goroutine gets its own generator (rand.Rand is not thread-safe)
+			gen := fixtures.NewGenerator(int64(42 + id))
 			for j := 0; j < 10; j++ {
 				select {
 				case <-ctx.Done():
@@ -505,7 +508,7 @@ func TestConcurrentStateAccess(t *testing.T) {
 				}
 				time.Sleep(1 * time.Millisecond)
 			}
-		}(i)
+		}(workerID)
 	}
 
 	// Concurrent readers

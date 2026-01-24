@@ -399,10 +399,10 @@ func TestConfigWatcherCallback(t *testing.T) {
 	err = cm.Load()
 	require.NoError(t, err)
 
-	// Track reload callbacks
-	callbackCount := 0
+	// Track reload callbacks using atomic counter for thread safety
+	var callbackCount int64
 	cm.SetOnReload(func(cfg *TradingConfig) {
-		callbackCount++
+		atomic.AddInt64(&callbackCount, 1)
 	})
 
 	// Start watching
@@ -429,7 +429,8 @@ func TestConfigWatcherCallback(t *testing.T) {
 
 	// Callback may or may not have been called depending on timing
 	// This tests the mechanism works, not guaranteed timing
-	t.Logf("Callback count: %d, Reload count: %d", callbackCount, cm.GetReloadCount())
+	finalCount := atomic.LoadInt64(&callbackCount)
+	t.Logf("Callback count: %d, Reload count: %d", finalCount, cm.GetReloadCount())
 }
 
 // TestConfigValidation tests configuration validation

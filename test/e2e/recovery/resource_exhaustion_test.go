@@ -683,8 +683,6 @@ func TestHighThroughputUnderResourceConstraints(t *testing.T) {
 	pool := NewConnectionPool(poolSize)
 	defer pool.Close()
 
-	gen := fixtures.NewGenerator(42)
-
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
@@ -696,8 +694,12 @@ func TestHighThroughputUnderResourceConstraints(t *testing.T) {
 	numWorkers := 50
 	for i := 0; i < numWorkers; i++ {
 		wg.Add(1)
+		// Create a separate generator for each worker with unique seed to avoid data race
+		workerID := i
 		go func() {
 			defer wg.Done()
+			// Each goroutine gets its own generator (rand.Rand is not thread-safe)
+			gen := fixtures.NewGenerator(int64(42 + workerID))
 
 			for {
 				select {
