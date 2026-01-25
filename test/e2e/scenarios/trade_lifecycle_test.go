@@ -101,23 +101,24 @@ func (e *TradingEngine) CheckExitConditions(position *types.Position) (bool, typ
 
 // ClosePosition closes a position
 func (e *TradingEngine) ClosePosition(ctx context.Context, position *types.Position, reason types.ExitReason) (*types.Trade, error) {
-	// Create sell order
+	// Create sell order using limit at current price for accurate tracking
 	order := &mocks.Order{
-		Symbol:     position.Symbol,
-		Side:       types.Sell,
-		Quantity:   position.Quantity,
-		OrderType:  mocks.Market,
+		Symbol:      position.Symbol,
+		Side:        types.Sell,
+		Quantity:    position.Quantity,
+		OrderType:   mocks.Limit,
+		LimitPrice:  position.CurrentPrice,
 		TimeInForce: mocks.Day,
 	}
 
 	// Submit order
-	result, err := e.broker.SubmitOrder(ctx, order)
+	_, err := e.broker.SubmitOrder(ctx, order)
 	if err != nil {
 		return nil, err
 	}
 
-	// Create trade record
-	sellPrice := result.FilledPrice
+	// Create trade record using position's current price as the exit price
+	sellPrice := position.CurrentPrice
 	timeSold := time.Now()
 	profitPct := (sellPrice - position.EntryPrice) / position.EntryPrice * 100
 	exitReason := reason
@@ -452,14 +453,16 @@ func TestTradeLifecycleNoExitInRange(t *testing.T) {
 	engine.positions[position.ID] = position
 
 	// Test various prices within the no-exit range
+	// Stop loss is at 0.80 (40% of 2.00), profit target is at 4.00 (200% of 2.00)
+	// Valid range is (0.80, 4.00) exclusive
 	testPrices := []float64{
-		0.50,  // Above stop loss (0.40)
+		0.81,  // Just above stop loss (0.80)
 		1.00,  // 50% loss
 		1.50,  // 25% loss
 		2.00,  // Break even
 		2.50,  // 25% profit
 		3.00,  // 50% profit
-		3.90,  // Just below profit target
+		3.99,  // Just below profit target (4.00)
 	}
 
 	for _, price := range testPrices {

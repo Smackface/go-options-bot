@@ -47,12 +47,19 @@ func (pm *PortfolioManager) OpenPosition(ctx context.Context, signal *types.Trad
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 
-	// Create order
+	// Create order - use limit order if expected price is set
+	orderType := mocks.Market
+	limitPrice := 0.0
+	if signal.ExpectedPrice > 0 {
+		orderType = mocks.Limit
+		limitPrice = signal.ExpectedPrice
+	}
 	order := &mocks.Order{
-		Symbol:     signal.Symbol,
-		Side:       types.Buy,
-		Quantity:   signal.Quantity,
-		OrderType:  mocks.Market,
+		Symbol:      signal.Symbol,
+		Side:        types.Buy,
+		Quantity:    signal.Quantity,
+		OrderType:   orderType,
+		LimitPrice:  limitPrice,
 		TimeInForce: mocks.Day,
 	}
 
@@ -322,6 +329,7 @@ func TestPortfolioPLTracking(t *testing.T) {
 			OptionType:       types.Call,
 			Action:           types.Buy,
 			Quantity:         10,
+			ExpectedPrice:    e.entryPrice,
 			GeneratedAt:      time.Now(),
 		}
 
@@ -375,7 +383,7 @@ func TestPortfolioStatsAccumulation(t *testing.T) {
 	}
 
 	for _, tr := range trades {
-		// Open position
+		// Open position with expected entry price
 		signal := &types.TradeSignal{
 			ID:               "SIG-" + tr.symbol,
 			Symbol:           tr.symbol + "240215C00100000",
@@ -385,6 +393,7 @@ func TestPortfolioStatsAccumulation(t *testing.T) {
 			OptionType:       types.Call,
 			Action:           types.Buy,
 			Quantity:         10,
+			ExpectedPrice:    tr.entryPx,
 			GeneratedAt:      time.Now(),
 		}
 
@@ -393,7 +402,7 @@ func TestPortfolioStatsAccumulation(t *testing.T) {
 			t.Fatalf("failed to open position: %v", err)
 		}
 
-		// Close position
+		// Close position at exit price
 		_, err = pm.ClosePosition(ctx, position.ID, tr.reason, tr.exitPx)
 		if err != nil {
 			t.Fatalf("failed to close position: %v", err)

@@ -226,16 +226,21 @@ func (v *MarketHoursValidator) CanExecuteTrade(t time.Time, signal *types.TradeS
 }
 
 // QueueOrder queues an order for execution when market opens.
+// Uses the signal's GeneratedAt time to calculate ValidFrom and ExpiresAt.
 func (v *MarketHoursValidator) QueueOrder(signal *types.TradeSignal, validFor time.Duration) *QueuedOrder {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
-	now := time.Now()
+	// Use signal's GeneratedAt time if available, otherwise use current time
+	queuedAt := signal.GeneratedAt
+	if queuedAt.IsZero() {
+		queuedAt = time.Now()
+	}
 	order := &QueuedOrder{
 		Signal:    signal,
-		QueuedAt:  now,
-		ValidFrom: v.getNextMarketOpenLocked(now),
-		ExpiresAt: now.Add(validFor),
+		QueuedAt:  queuedAt,
+		ValidFrom: v.getNextMarketOpenLocked(queuedAt),
+		ExpiresAt: queuedAt.Add(validFor),
 	}
 	v.queuedOrders = append(v.queuedOrders, order)
 	return order
@@ -790,29 +795,31 @@ func TestMarketHoursComplexScenarios(t *testing.T) {
 	t.Run("order lifecycle across market hours", func(t *testing.T) {
 		validator := NewMarketHoursValidator(nil)
 
+		fridayEvening := createNYTime(2024, 6, 14, 18, 0, 0)
 		signal := &types.TradeSignal{
 			Symbol:        "NVDA240719C00120000",
 			Action:        types.Buy,
 			ExpectedPrice: 3.50,
+			GeneratedAt:   fridayEvening,
 		}
 
-		// Queue order on Friday evening
+		// Queue order on Friday evening - should be valid from Monday
 		order := validator.QueueOrder(signal, 72*time.Hour)
-		order.ValidFrom = createNYTime(2024, 6, 17, 9, 30, 0) // Monday open
 
-		// Should not get orders on Saturday
+		// Verify order is queued for Monday open
+		expectedValidFrom := createNYTime(2024, 6, 17, 9, 30, 0) // Monday open
+		if !order.ValidFrom.Equal(expectedValidFrom) {
+			t.Errorf("expected ValidFrom %v, got %v", expectedValidFrom, order.ValidFrom)
+		}
+
+		// Should not get orders on Saturday (market closed)
 		saturday := createNYTime(2024, 6, 15, 10, 0, 0)
 		orders := validator.GetQueuedOrders(saturday)
 		if len(orders) != 0 {
 			t.Error("should not get orders on Saturday")
 		}
 
-		// Re-queue for Monday test
-		order = validator.QueueOrder(signal, 72*time.Hour)
-		order.ValidFrom = createNYTime(2024, 6, 17, 9, 30, 0)
-		order.ExpiresAt = createNYTime(2024, 6, 20, 9, 30, 0) // Expires Wednesday
-
-		// Should get order on Monday
+		// Should get order on Monday when market is open
 		mondayMorning := createNYTime(2024, 6, 17, 10, 0, 0)
 		orders = validator.GetQueuedOrders(mondayMorning)
 		if len(orders) != 1 {

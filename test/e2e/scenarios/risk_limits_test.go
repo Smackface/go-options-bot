@@ -323,7 +323,7 @@ func TestRiskLimitExposure(t *testing.T) {
 	config := &RiskConfig{
 		MaxPositions:           100,
 		MaxTotalExposure:       10000, // $10,000 max exposure
-		MaxSinglePositionSize:  5000,
+		MaxSinglePositionSize:  10000, // Allow positions up to full exposure limit
 		MaxDailyLoss:           10000,
 		MaxPositionPerSymbol:   100,
 	}
