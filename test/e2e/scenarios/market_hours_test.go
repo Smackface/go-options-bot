@@ -103,6 +103,11 @@ func (v *MarketHoursValidator) IsMarketOpen(t time.Time) bool {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 
+	return v.isMarketOpenLocked(t)
+}
+
+// isMarketOpenLocked is the internal implementation that assumes caller holds the lock.
+func (v *MarketHoursValidator) isMarketOpenLocked(t time.Time) bool {
 	et := t.In(v.config.location)
 
 	// Check weekend
@@ -139,6 +144,11 @@ func (v *MarketHoursValidator) GetNextMarketOpen(from time.Time) time.Time {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 
+	return v.getNextMarketOpenLocked(from)
+}
+
+// getNextMarketOpenLocked is the internal implementation that assumes caller holds the lock.
+func (v *MarketHoursValidator) getNextMarketOpenLocked(from time.Time) time.Time {
 	et := from.In(v.config.location)
 
 	// Start with today at market open
@@ -224,7 +234,7 @@ func (v *MarketHoursValidator) QueueOrder(signal *types.TradeSignal, validFor ti
 	order := &QueuedOrder{
 		Signal:    signal,
 		QueuedAt:  now,
-		ValidFrom: v.GetNextMarketOpen(now),
+		ValidFrom: v.getNextMarketOpenLocked(now),
 		ExpiresAt: now.Add(validFor),
 	}
 	v.queuedOrders = append(v.queuedOrders, order)
@@ -236,7 +246,7 @@ func (v *MarketHoursValidator) GetQueuedOrders(t time.Time) []*QueuedOrder {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 
-	if !v.IsMarketOpen(t) {
+	if !v.isMarketOpenLocked(t) {
 		return nil
 	}
 
